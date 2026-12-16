@@ -126,8 +126,8 @@ export function OrderForm({ medication, user = null, onOrderCreated = () => {} }
           <h2 id="order-form-title">Оформление заказа</h2>
           <p className="muted">
             {medication?.prescriptionRequired
-              ? 'Рецептурный препарат: цепочка Promise проверит рецепт, зарезервирует препарат и уведомит врача.'
-              : 'Безрецептурный препарат: резервируем на складе и создаём заказ.'}
+              ? 'Рецептурный препарат: проверка рецепта и уведомление врача.'
+              : 'Безрецептурный препарат: резерв на складе и заказ.'}
           </p>
         </div>
         <strong className="order-total">{formatMoney(total)}</strong>
@@ -135,7 +135,7 @@ export function OrderForm({ medication, user = null, onOrderCreated = () => {} }
 
       {reminderVisible && (
         <div className="form-alert form-alert--warning" role="status">
-          Напоминание (setTimeout): «{medication.name}» отпускается по рецепту — потребуется проверка рецепта.
+          Напоминание: «{medication.name}» отпускается по рецепту.
         </div>
       )}
 

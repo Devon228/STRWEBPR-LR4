@@ -31,15 +31,21 @@ export const config = {
   },
   ai: {
     hfToken: process.env.HF_TOKEN || '',
-    hfModel: process.env.HF_MODEL || 'meta-llama/Llama-3.3-70B-Instruct',
+    hfModel: process.env.HF_MODEL || 'openai/gpt-oss-120b',
     azureEndpoint: process.env.AZURE_OPENAI_ENDPOINT || '',
     azureKey: process.env.AZURE_OPENAI_KEY || '',
     azureDeployment: process.env.AZURE_OPENAI_DEPLOYMENT || '',
-    azureApiVersion: process.env.AZURE_OPENAI_API_VERSION || '2024-02-15-preview',
+    azureApiVersion: process.env.AZURE_OPENAI_API_VERSION || '2024-10-21',
     googleHealthcareProject: process.env.GOOGLE_HEALTHCARE_PROJECT || '',
     googleHealthcareLocation: process.env.GOOGLE_HEALTHCARE_LOCATION || 'us',
     googleAccessToken: process.env.GOOGLE_ACCESS_TOKEN || '',
     pollinationsKey: process.env.POLLINATIONS_API_KEY || '',
+    // Порядок опроса провайдеров. По умолчанию Kilo Gateway (стабильнее и быстрее),
+    // затем OVHcloud (бесплатный лимит на модель), затем Pollinations и локальный резерв.
+    providerOrder: (process.env.AI_PROVIDER_ORDER || 'azure-openai,huggingface,kilo-gateway,ovhcloud,pollinations')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
   },
   rate: {
     publicMax: num(process.env.RATE_PUBLIC_MAX, 150),

@@ -65,11 +65,8 @@ export function AdminUsersPanel() {
     <section className="admin-panel" aria-labelledby="admin-panel-title">
       <header className="section-head">
         <div>
-          <h2 id="admin-panel-title">Администрирование пользователей</h2>
-          <p className="muted">
-            Доступно только роли <code>admin</code>. Обычный пользователь получает ответ 403 на
-            <code> /api/auth/users</code> и управляет только каталогом и своими заказами.
-          </p>
+          <h2 id="admin-panel-title">Пользователи</h2>
+          <p className="muted">Управление пользователями и ролями.</p>
         </div>
         <Badge color="purple">только admin</Badge>
       </header>

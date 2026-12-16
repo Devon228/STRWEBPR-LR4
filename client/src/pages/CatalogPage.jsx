@@ -165,10 +165,7 @@ export function CatalogPage() {
         <div>
           <span className="eyebrow">Каталог</span>
           <h1>Лекарства и медикаменты</h1>
-          <p className="muted">
-            Поиск и сортировка выполняются на сервере (Express + MongoDB). Гостю доступен просмотр;
-            добавление, изменение и удаление — авторизованным пользователям.
-          </p>
+          <p className="muted">Поиск, сортировка и просмотр препаратов.</p>
         </div>
         {user ? (
           <button type="button" className="btn btn-primary" onClick={handleAddClick}>
@@ -183,8 +180,7 @@ export function CatalogPage() {
 
       {!user && (
         <div className="form-alert form-alert--warning">
-          Вы просматриваете каталог как гость: доступны просмотр, поиск и сортировка.
-          Создание, редактирование и удаление препаратов отключены до входа.
+          Гость может смотреть, искать и сортировать каталог. Войдите, чтобы добавлять и редактировать препараты.
         </div>
       )}
 
@@ -214,7 +210,7 @@ export function CatalogPage() {
               </button>
             )}
           </div>
-          <small className="muted">Esc — очистить строку поиска, поиск выполняется с задержкой 350 мс</small>
+          <small className="muted">Esc — очистить</small>
         </div>
 
         <div className="form-field">

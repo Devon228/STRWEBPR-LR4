@@ -45,9 +45,7 @@ export function NewsPage() {
         <div>
           <span className="eyebrow">Новости и о компании</span>
           <h1>Новости аптеки «Здоровье+»</h1>
-          <p className="muted">
-            Страница перенесена из Django-проекта ЛР3. Каждая дата показана в вашем часовом поясе и UTC.
-          </p>
+          <p className="muted">Новости и информация о компании.</p>
         </div>
       </header>
 

@@ -68,9 +68,7 @@ export const InteractionChecker = ({ medications = [] }) => {
       <header className="ai-card__header">
         <div>
           <h2 id="interaction-checker-title">Проверка взаимодействий</h2>
-          <p className="muted">
-            InteractionChecker: выберите два препарата — AI API оценит совместимость и даст рекомендацию.
-          </p>
+          <p className="muted">Выберите два препарата — проверим совместимость.</p>
         </div>
         <Badge color="purple">AI API</Badge>
       </header>
@@ -106,7 +104,7 @@ export const InteractionChecker = ({ medications = [] }) => {
         {error && <div className="form-alert form-alert--error">{error}</div>}
         {!user && (
           <div className="form-alert form-alert--warning">
-            Для вызова AI API требуется авторизация. <Link to="/login">Войти</Link>
+            Доступно после входа. <Link to="/login">Войти</Link>
           </div>
         )}
         <div className="form-actions">
@@ -126,6 +124,7 @@ export const InteractionChecker = ({ medications = [] }) => {
               {result.degraded ? 'локальный справочник' : `провайдер: ${result.provider}`}
             </Badge>
             {result.cached && <Badge color="blue">из кэша</Badge>}
+            <span>Модель: {result.model || '—'}</span>
           </div>
           <p><strong>Резюме:</strong> {interaction.summary}</p>
           {interaction.mechanism && <p><strong>Механизм:</strong> {interaction.mechanism}</p>}

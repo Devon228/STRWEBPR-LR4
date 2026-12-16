@@ -173,10 +173,8 @@ class DrugInventory extends React.Component {
       <section className="inventory" aria-labelledby="drug-inventory-title">
         <header className="section-head">
           <div>
-            <h2 id="drug-inventory-title">DrugInventory — управление запасами</h2>
-            <p className="muted">
-              Классовый компонент: отслеживание остатков и сроков годности, обновление через <code>PATCH /api/medications/:id</code>.
-            </p>
+            <h2 id="drug-inventory-title">Запасы лекарств</h2>
+            <p className="muted">Остатки и сроки годности.</p>
           </div>
           <div className="inventory-summary">
             <Badge color="amber">Низкий остаток: {lowCount}</Badge>
@@ -186,7 +184,7 @@ class DrugInventory extends React.Component {
 
         {!this.props.user && (
           <div className="form-alert form-alert--warning">
-            Просмотр запасов доступен всем. Чтобы изменять остатки, <Link to="/login">войдите в аккаунт</Link>.
+            Просмотр доступен всем. <Link to="/login">Войдите</Link>, чтобы менять остатки.
           </div>
         )}
 

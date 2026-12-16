@@ -81,12 +81,14 @@ router.post(
   handleValidation,
   asyncHandler(async (req, res) => {
     const question = req.body.question.trim();
-    const built = buildConsultPrompt(question);
+    let built = null;
     try {
+      built = buildConsultPrompt(question);
       const ai = await generateText({ system: built.system, prompt: built.userPrompt });
       return res.json({
         answer: ai.text,
         provider: ai.provider,
+        model: ai.model,
         cached: ai.cached,
         degraded: false,
         prompt: built.prompt,
@@ -96,9 +98,10 @@ router.post(
       return res.json({
         answer: fallbackConsult(question),
         provider: 'local-fallback',
+        model: 'локальные правила',
         cached: false,
         degraded: true,
-        prompt: built.prompt,
+        prompt: built?.prompt || '',
         warning: 'Внешние AI API недоступны, ответ сформирован локальными правилами.',
       });
     }
@@ -139,6 +142,7 @@ router.post(
       return res.json({
         analysis: normalized,
         provider: ai.provider,
+        model: ai.model,
         cached: ai.cached,
         degraded: false,
         prompt: built.prompt,
@@ -154,6 +158,7 @@ router.post(
       return res.json({
         analysis,
         provider: 'local-fallback',
+        model: 'локальные правила',
         cached: false,
         degraded: true,
         prompt: built.prompt,
@@ -182,6 +187,7 @@ router.post(
         interaction: normalized,
         drugs: { a: drugA.trim(), b: drugB.trim() },
         provider: ai.provider,
+        model: ai.model,
         cached: ai.cached,
         degraded: false,
         prompt: built.prompt,
@@ -192,6 +198,7 @@ router.post(
         interaction: fallbackInteraction(drugA.trim(), drugB.trim()),
         drugs: { a: drugA.trim(), b: drugB.trim() },
         provider: 'local-fallback',
+        model: 'локальные правила',
         cached: false,
         degraded: true,
         prompt: built.prompt,

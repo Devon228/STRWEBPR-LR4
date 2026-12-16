@@ -66,6 +66,7 @@
 }
 
 html {
+  font-size: 15px;
   scroll-behavior: smooth;
 }
 
@@ -1663,8 +1664,14 @@ textarea {
 .chat-message__meta {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.35rem;
   margin-top: 0.4rem;
+}
+
+.chat-model {
+  font-size: 0.76rem;
+  color: var(--text-muted);
 }
 
 .chat-message__bubble--typing {

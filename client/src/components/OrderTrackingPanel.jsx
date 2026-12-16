@@ -91,14 +91,14 @@ export const OrderTrackingPanel = ({ orderId, pollIntervalMs = 2000 }) => {
       <div className="tracking-panel__head">
         <div>
           <strong>Доставка: {tracking.stageLabel}</strong>
-          <div className="muted small">XMLHttpRequest · автообновление каждые {pollIntervalMs / 1000} с</div>
+          <div className="muted small">Автообновление каждые {pollIntervalMs / 1000} с</div>
         </div>
         <span className="tracking-panel__percent">{tracking.progress}%</span>
       </div>
       <div className="progress-bar" role="progressbar" aria-valuenow={tracking.progress} aria-valuemin="0" aria-valuemax="100">
         <div className="progress-bar__fill" style={{ width: `${tracking.progress}%` }} />
       </div>
-      <div className="muted small">Загрузка ответа XHR: {xhrProgress}%</div>
+      <div className="muted small">Загрузка статуса: {xhrProgress}%</div>
       <ol className="tracking-stages">
         {(tracking.stages || []).map((stage) => {
           const stateClass =

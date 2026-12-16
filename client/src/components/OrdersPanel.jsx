@@ -84,8 +84,8 @@ export function OrdersPanel({ user = null }) {
         <div>
           <h2 id="orders-panel-title">{user.role === 'admin' ? 'Все заказы' : 'Мои заказы'}</h2>
           <p className="muted">
-            Заказы создаются цепочкой Promise. Отслеживание доставки работает через XMLHttpRequest.
-            {user.role === 'admin' ? ' Администратор видит заказы всех пользователей.' : ''}
+            История заказов и статус доставки.
+            {user.role === 'admin' ? ' Администратор видит все заказы.' : ''}
           </p>
         </div>
         <button type="button" className="btn btn-secondary btn-sm" onClick={handleRefresh}>

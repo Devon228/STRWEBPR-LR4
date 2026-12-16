@@ -6,6 +6,123 @@
 
 ---
 
+## Быстрая навигация по коду: кто кого вызывает
+
+### Б.1. Карта проекта в 10 строках
+
+| Где | За что отвечает |
+|---|---|
+| `client/src/main.jsx` | Точка входа React: оборачивает `App` в `BrowserRouter`, `ThemeProvider`, `ToastProvider`, `AuthProvider` |
+| `client/src/App.jsx` | Маршруты React Router: URL → страница (`/login`, `/catalog`, `/ai` и т.д.) |
+| `client/src/pages/` | Страницы: `LoginPage`, `RegisterPage`, `CatalogPage`, `MedicationDetailPage`, `AiPage`, `InventoryPage`, `HomePage`, `NewsPage` |
+| `client/src/components/` | Переиспользуемые компоненты: `Layout` (шапка/сайдбар), `MedicationCard`, `MedicationForm`, `PrescriptionReader`, `InteractionChecker`, `DrugInventory`, `OrderForm`, `AiConsultant` и др. |
+| `client/src/context/` | Глобальное состояние через `useContext`: `AuthContext` (кто вошёл), `ThemeContext` (тема), `ToastContext` (уведомления) |
+| `client/src/api/pharmacyApi.js` | Все запросы к API по группам: `authApi`, `medicationsApi`, `newsApi`, `metaApi`, `aiApi`, `ordersApi` |
+| `client/src/api/client.js` | Одна функция `api(path, options)` — делает `fetch('/api' + path, { credentials:'include' })`, парсит JSON, кидает `ApiError` |
+| `server/server.js` | Запуск Express: `cookieParser`, `express.json`, `optionalAuth`, лимиты, подключение роутеров `/api/auth`, `/api/medications`, `/api/ai`, `/api/orders`, …, `errorHandler` |
+| `server/routes/` | Маршруты (URL → обработчик): `auth.js`, `medications.js`, `ai.js`, `orders.js`, `news.js`, `meta.js` |
+| `server/middleware/`, `server/models/`, `server/services/` | Middleware (`auth.js`, `rateLimiters.js`, `errorHandler.js`), схемы Mongoose (`User`, `Medication`, …), бизнес-логика (`aiService.js`, `prompts.js`, `orderChain` на клиенте, `trackingService.js`) |
+
+### Б.2. Как пройти любую цепочку за 5 шагов
+
+1. **Найди текст/кнопку на экране.** `Ctrl+Shift+F` в VS Code → ищи текст кнопки или заголовок в `client/src` → откроется
+   `pages/...jsx` или `components/...jsx`.
+2. **Найди обработчик.** В JSX смотри `onClick={...}`, `onSubmit={...}`, `onChange={...}` — имя функции (`handleSubmit`,
+   `handleAddClick`, `onOrderPlace`). Обработчик обычно в этом же файле.
+3. **Найди вызов API.** Внутри обработчика ищи `...Api.имяМетода(...)` (`authApi.login`, `medicationsApi.create`, `aiApi.consult`).
+   Открой `client/src/api/pharmacyApi.js`: там написано, какой путь и метод уходят. Внутри все вызывают `api()` из
+   `client/src/api/client.js`, а `api()` делает `fetch('/api' + путь)`. В dev-режиме Vite (`client/vite.config.js`)
+   проксирует `/api` на `http://localhost:5050`.
+4. **Найди роут на сервере.** `server/server.js` подключает `app.use('/api/auth', authRoutes)`, `/api/medications`, `/api/ai` и т.д.
+   Открой `server/routes/<группа>.js` и найди `router.post('/login', ...)` / `router.get('/google', ...)`, совпадающий с путём.
+   Внутри роута идут: middleware (лимит, `requireAuth`, валидаторы `body(...)`, `handleValidation`) → работа с телом запроса
+   `req.body` → модель (`User.findOne`, `Medication.create`) или сервис (`generateText`, `buildPrompt`) → `res.json(...)`.
+5. **Вернись на клиент.** После `await`/`.then` полученный JSON попадает в `setState` / `dispatch` / `setUser` — React
+   перерисовывает JSX. Если сервер вернул ошибку, `api()` бросает `ApiError`, а компонент показывает `error.message`.
+
+Схема любого запроса:
+
+```
+Кнопка → обработчик (onClick/onSubmit) → AuthContext/сервис → pharmacyApi.js → client.js api() → fetch('/api/...')
+   ↑                                                                                              │
+ state/JSX ← setState/dispatch/setUser ← JSON-ответ ← res.json(...) ← обработчик роута ← router  │
+                                                                        ├─ модель (MongoDB)      │
+                                                                        └─ сервис (AI/заказ)     │
+                                                                        ▲                        │
+ server.js: cookieParser → express.json → optionalAuth → лимиты → нужный router ◄───────────────┘
+```
+
+Полезно помнить: у нас **нет отдельной папки controllers** — логика обработчиков лежит прямо в `server/routes/*.js`,
+модели — в `server/models/`, вынесенные вычисления — в `server/services/`. Поиск по имени функции в VS Code сразу показывает все места,
+где она вызывается (ПКМ → Find All References / `Ctrl+Shift+F`).
+
+### Б.3. Обычная авторизация (логин/пароль) — цепочка функций
+
+| Шаг | Файл и функция | Что делает |
+|---|---|---|
+| 1 | `client/src/pages/LoginPage.jsx` → `handleSubmit` (строка 55) | `preventDefault`, клиентская проверка полей, затем вызывает `login(loginValue, password)` из `useAuth()` |
+| 2 | `client/src/context/AuthContext.jsx` → `login` (строка 36) | Вызывает `authApi.login(loginValue, password)`, затем `setUser(data.user)` |
+| 3 | `client/src/api/pharmacyApi.js` → `authApi.login` (строка 16) | `api('/auth/login', { method:'POST', body:{ login, password } })` |
+| 4 | `client/src/api/client.js` → `api()` | `fetch('/api/auth/login', { method:'POST', credentials:'include', ... })`; в dev проксируется через `vite.config.js` |
+| 5 | `server/server.js` | `cookieParser()` → `express.json()` → `optionalAuth` → лимиты → `app.use('/api/auth', authRoutes)` |
+| 6 | `server/routes/auth.js` → `router.post('/login', ...)` (строка 84) | `authLimiter`, `body('login')`/`body('password')`, `handleValidation`; ищет пользователя `User.findOne(...).select('+passwordHash')` (92); проверяет пароль `bcrypt.compare(password, user.passwordHash)` (99) |
+| 7 | `server/routes/auth.js` → `authResponse` (строка 42) + `server/middleware/auth.js` | `signToken(user)` (`jwt.sign({ id, role }, JWT_SECRET)`) → `setAuthCookie(res, token)` (httpOnly cookie `pharmacy_token`) → возвращает `{ user: user.toPublicJSON(), token }` |
+| 8 | `client/src/context/AuthContext.jsx` + `LoginPage.jsx` | `setUser(data.user)`, `showToast(...)`, `navigate('/')`; `Layout` берёт `user` из `useAuth()` и показывает логин/роль/кнопку «Выйти» |
+| 9 | `server/middleware/auth.js` → `optionalAuth` (35), `requireAuth` (48), `requireRole` (57) | При следующих запросах браузер сам шлёт cookie → `optionalAuth` делает `jwt.verify` и `User.findById` → `req.user`; `requireAuth` даёт 401 без пользователя, `requireRole('admin')` — 403 без роли |
+
+**Регистрация:** `RegisterPage.jsx` `handleSubmit` (58) → `AuthContext.register` (42) → `authApi.register` (`pharmacyApi.js:15`) →
+`POST /api/auth/register` (`routes/auth.js:47`): проверка дубликата `User.findOne` (61), `bcrypt.hash(password, 10)` (71),
+`User.create({ username, email, fullName, passwordHash, role:'user', provider:'local' })` (72) → тот же `authResponse` → cookie → `setUser`.
+
+**Выход:** `Layout` `handleLogout` → `AuthContext.logout` (48) → `authApi.logout` (`pharmacyApi.js:18`) → `POST /api/auth/logout`
+(`routes/auth.js:109`) → `clearAuthCookie(res)` → `setUser(null)`.
+
+**Обновление страницы (F5):** `AuthProvider` (`AuthContext.jsx:32`) при старте вызывает `refresh()` (18) →
+`Promise.all([ authApi.me(), authApi.providers() ])` → `GET /api/auth/me` (`routes/auth.js:105`) возвращает `{ user }` из `req.user`
+или `null`. Поэтому вход не теряется: он хранится в JWT-cookie, а не в JS-переменной.
+
+**Модель:** `server/models/User.js` — `username`, `email`, `fullName`, `passwordHash` (`select:false`, в JSON не попадает),
+`role: enum ['user','admin']`, `provider: ['local','google','github']`, `googleId`, `githubId`, `avatarUrl`, `timestamps`.
+Метод `toPublicJSON()` отдаёт безопасные поля клиенту.
+
+**Что открыть на защите (обычный вход):** `LoginPage.jsx` → `AuthContext.jsx` → `pharmacyApi.js` (`authApi`) → `client.js` (`api`) →
+`server/routes/auth.js` (`POST /login`) → `server/middleware/auth.js` (`signToken`, `setAuthCookie`, `optionalAuth`, `requireAuth`).
+
+### Б.4. Авторизация через Google — отдельная ветка
+
+Главное отличие: **обычный вход — это `fetch` с JSON из формы**, а **Google — это редиректы браузера** (страница целиком уходит
+на Google и возвращается на callback). Пароль наш сервер не видит.
+
+| Шаг | Файл и функция | Что происходит |
+|---|---|---|
+| 1 | `client/src/pages/LoginPage.jsx` (133) и `RegisterPage.jsx` (178) | Кнопки — это обычные ссылки `<a href="/api/auth/google">Войти через Google</a>` (не `fetch`). Браузер переходит по адресу |
+| 2 | `server/routes/auth.js` → `router.get('/google', ...)` (191) | Если `GOOGLE_CLIENT_ID`/`SECRET` пустые → редирект на `CLIENT_URL/login?oauth=not_configured&provider=google`. Иначе создаётся `state` (`crypto.randomBytes`), кладётся в httpOnly cookie `oauth_state`, и браузер редиректится на `https://accounts.google.com/o/oauth2/v2/auth` с параметрами `client_id`, `redirect_uri=GOOGLE_CALLBACK_URL`, `response_type=code`, `scope=openid email profile`, `state` |
+| 3 | Google | Пользователь выбирает аккаунт и подтверждает вход → Google редиректит браузер на `GET /api/auth/google/callback?code=...&state=...` |
+| 4 | `server/routes/auth.js` → `router.get('/google/callback', ...)` (208) | Проверяет `state === cookie oauth_state` (иначе ошибка `state_mismatch`), меняет `code` на `access_token`: `POST https://oauth2.googleapis.com/token`, затем получает профиль: `GET https://www.googleapis.com/oauth2/v3/userinfo` (`sub`, `email`, `name`, `picture`) |
+| 5 | `server/routes/auth.js` → `findOrCreateOAuthUser` (156) | Ищет пользователя по `googleId` или `email`; если нет — создаёт `User.create({ provider:'google', googleId, username, email, fullName, avatarUrl, role:'user' })` (без `passwordHash`). Если такой email уже есть — привязывает `googleId` |
+| 6 | `server/routes/auth.js` (242) + `middleware/auth.js` | `signToken(user)` → `setAuthCookie(res, token)` → редирект на `${CLIENT_URL}/?oauth=success&provider=google` |
+| 7 | `client/src/context/AuthContext.jsx` + `client/src/pages/HomePage.jsx` | Страница загружается заново: `AuthProvider` уже вызывает `refresh()` → `GET /api/auth/me` (cookie приложена) → `setUser(user)`. `HomePage` (`useEffect`, строка 22) видит `?oauth=success`, показывает toast «Вход через Google выполнен» и очищает URL через `navigate('/', { replace:true })` |
+| 8 | `client/src/pages/LoginPage.jsx` (`oauthNotice`, строка 28) + `routes/auth.js` `/providers` (114) | Если ключей нет: сервер вернул `/login?oauth=not_configured&provider=google` → страница показывает «не настроен». Если Google вернул ошибку: `/login?oauth=error&provider=google&reason=...` → сообщение об ошибке. `GET /api/auth/providers` возвращает `{ google:Boolean(clientId&&clientSecret), github:... }` для бейджей «настроен/не настроен» |
+
+**Настройка Google (коротко):** в Google Cloud Console → Credentials → OAuth client ID (Web application):
+JavaScript origins `http://localhost:5173`, Redirect URI `http://localhost:5050/api/auth/google/callback`.
+В `server/.env`: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_CALLBACK_URL` → перезапустить сервер → открыть `/login`
+(бейдж Google зелёный) → нажать «Войти через Google». Redirect URI должен совпадать символ в символ.
+
+**GitHub** устроен так же: `GET /api/auth/github` (`routes/auth.js:248`) → GitHub → `GET /api/auth/github/callback` (263):
+обмен `code` на токен (`github.com/login/oauth/access_token`), профиль (`api.github.com/user`, при необходимости `/user/emails`),
+`findOrCreateOAuthUser` с `provider:'github'`/`githubId`, тот же `signToken` + `setAuthCookie` + редирект.
+
+**Куда ведут обе ветки:** и локальный вход, и Google/GitHub в итоге вызывают **`signToken` + `setAuthCookie`** и ставят
+одинаковую JWT-cookie `pharmacy_token`. Дальше весь остальной код (CRUD, AI, заказы, роли, `requireAuth`, `requireRole`)
+не различает способ входа — он просто смотрит `req.user`, которого заполняет `optionalAuth`.
+
+**Что открыть на защите (Google):** `LoginPage.jsx` (`<a href="/api/auth/google">`) → `routes/auth.js` (`GET /google`,
+`GET /google/callback`, `findOrCreateOAuthUser`) → `middleware/auth.js` (`signToken`, `setAuthCookie`) →
+`HomePage.jsx` (`?oauth=success`) и `AuthContext.jsx` (`refresh` → `/api/auth/me`).
+
+---
+
 ## 0. Глоссарий
 
 | Термин | Простое объяснение |
@@ -262,13 +379,48 @@ AI-запросы (30 за 10 минут) и изменяющие запросы
 пользователя `.select('+passwordHash')` → `bcrypt.compare` → `signToken` → `setAuthCookie`) → ответ `{user, token}` →
 `AuthContext` делает `setUser(user)` → `navigate('/')`. Демо-кнопка `fillDemo` просто подставляет логин/пароль в state.
 
+### 3.1.1 Кнопка «Войти через Google» (OAuth) — отдельная ветка
+
+Это **не форма и не `fetch`**, а обычная ссылка и редиректы браузера: пароль наш сервер не видит.
+
+1. **Кнопка:** `client/src/pages/LoginPage.jsx` (и `RegisterPage.jsx`) — `<a href="/api/auth/google">Войти через Google</a>`.
+   Браузер целиком переходит по адресу `/api/auth/google` (Vite-прокси `/api` → `http://localhost:5050/api/auth/google`).
+2. **Старт OAuth:** `server/routes/auth.js` → `GET /google` (строка 191). Если `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` пустые —
+   редирект на `http://localhost:5173/login?oauth=not_configured&provider=google` (страница покажет «Вход через Google не настроен»).
+   Если ключи есть — создаётся `state` (`crypto.randomBytes`), кладётся в httpOnly-cookie `oauth_state` (`setStateCookie`),
+   и браузер редиректится на `https://accounts.google.com/o/oauth2/v2/auth` с `client_id`, `redirect_uri=GOOGLE_CALLBACK_URL`,
+   `response_type=code`, `scope=openid email profile`, `state`.
+3. **Согласие Google:** пользователь выбирает аккаунт и разрешает вход → Google редиректит браузер на
+   `GET /api/auth/google/callback?code=...&state=...`.
+4. **Callback:** `server/routes/auth.js` → `GET /google/callback` (строка 208):
+   - проверяет `state === oauth_state` (иначе редирект `/login?oauth=error&provider=google&reason=state_mismatch`);
+   - `POST https://oauth2.googleapis.com/token` — меняет `code` на `access_token`;
+   - `GET https://www.googleapis.com/oauth2/v3/userinfo` — получает профиль `{ sub, email, name, picture }`;
+   - `findOrCreateOAuthUser(...)` (строка 156): ищет `User` по `googleId` или `email`; если нет —
+     `User.create({ provider:'google', googleId, username, email, fullName, avatarUrl, role:'user' })` без пароля;
+     если email уже есть — привязывает `googleId`;
+   - `signToken(user)` + `setAuthCookie(res, token)` — **та же JWT-cookie `pharmacy_token`, что и при обычном входе**;
+   - редирект на `${CLIENT_URL}/?oauth=success&provider=google`.
+5. **Клиент после редиректа:** страница загружается заново → `AuthProvider` (`AuthContext.jsx`) в `useEffect` вызывает
+   `refresh()` → `GET /api/auth/me` (cookie уже отправлена) → `setUser(user)` → в шапке/сайдбаре появляется пользователь
+   (`Вход: google`). `HomePage.jsx` видит `?oauth=success`, показывает toast «Вход через Google выполнен» и очищает URL
+   (`navigate('/', { replace:true })`).
+6. **Ошибки/статус:** `LoginPage` (`oauthNotice`) читает `?oauth=not_configured` и `?oauth=error&reason=...`;
+   `GET /api/auth/providers` возвращает `{ google: Boolean(clientId && clientSecret) }` для бейджа «настроен/не настроен».
+
+**Чем отличается от 3.1:** в обычном входе форма сама делает `fetch POST /api/auth/login`, а пароль проверяется через
+`bcrypt.compare`; в Google браузер уходит на `accounts.google.com`, личность подтверждает Google, а сервер получает
+`code` → `access_token` → профиль. **Что общее:** обе ветки в итоге вызывают `signToken` + `setAuthCookie` и ставят одну
+и ту же cookie, поэтому `optionalAuth`/`requireAuth`/`requireRole` и весь остальной код (CRUD, AI, заказы) не различают способ
+входа — просто смотрят `req.user`. GitHub устроен так же: `GET /api/auth/github` (строка 248) → `GET /api/auth/github/callback` (263).
+
 ### 3.2 Кнопка «Сканировать рецепт» (AI + промпт)
 `PrescriptionReader.jsx` textarea `value={prescriptionText} onChange={handleTextChange}` →
 кнопка `type="submit"` → форма `onSubmit={onPrescriptionScan}` (строка 25/64) → проверка длины и авторизации →
-`aiApi.prescription(text)` → `POST /api/ai/prescription` → `server/routes/ai.js:108` (`requireAuth`, `aiLimiter`,
+`aiApi.prescription(text)` → `POST /api/ai/prescription` → `server/routes/ai.js` (`requireAuth`, `aiLimiter`,
 `express-validator`) → `buildPrescriptionPrompt(text)` (`server/services/prompts.js:36`) → `generateText({json:true})`
-(`server/services/aiService.js:227`) → перебор провайдеров (Azure/HF если есть ключи → OVHcloud → Kilo Gateway →
-Pollinations) → `parseJsonFromAi` → `normalizePrescription` → ответ `{analysis, provider, prompt, ...}` →
+(`server/services/aiService.js:227`) → перебор провайдеров (Azure/HF если есть ключи → Kilo Gateway → OVHcloud →
+Pollinations) → `parseJsonFromAi` → `normalizePrescription` → ответ `{analysis, provider, model, prompt, ...}` →
 `setResult(data)` → отрисовка `.ai-result` и `<details>` с промптом. Если все провайдеры упали —
 `fallbackPrescription` (`fallbackAI.js:24`) с `provider: 'local-fallback'`, `degraded: true`.
 
@@ -544,6 +696,188 @@ Promise представляет результат операции, котор
 **18) «Отчёт, руководство, объяснение — в отдельной папке».**  
 Папка `docs/`: `REPORT.md`, `RUN_GUIDE.md`, `EXPLANATION_QA.md`.
 
+### 4.3 Как воспользоваться опциональными AI API (Hugging Face, Azure, Google Healthcare)
+
+Все три интеграции уже написаны в `server/services/aiService.js`; включаются **только через `server/.env`** и перезапуск сервера.
+Приложение работает и без них (OVHcloud + Kilo без ключей). Главное правило: ключи — только на сервере, в браузер они не попадают.
+
+#### Общая схема: как сервер выбирает AI-провайдера
+
+`generateText()` (`server/services/aiService.js:227`) строит список провайдеров в порядке приоритета:
+
+1. `azure-openai` — если одновременно заданы `AZURE_OPENAI_ENDPOINT`, `AZURE_OPENAI_KEY`, `AZURE_OPENAI_DEPLOYMENT`;
+2. `huggingface` — если задан `HF_TOKEN`;
+3. `kilo-gateway` — бесплатно, без ключей, **по умолчанию первый** (стабильнее/быстрее, ~200 запросов/час анонимно);
+4. `ovhcloud` — бесплатно, без ключей (перебор моделей, у каждой свой лимит на IP);
+5. `pollinations` — бесплатный legacy-резерв;
+6. если все упали — маршрут `/api/ai/*` вызывает `fallbackAI.js` (`local-fallback`, `degraded: true`).
+
+Порядок задаётся `AI_PROVIDER_ORDER` в `server/.env` (по умолчанию `azure-openai,huggingface,kilo-gateway,ovhcloud,pollinations`;
+если указан свой список — остальные провайдеры не используются). После ошибки (401/402/429/таймаут) провайдер ставится на паузу:
+Kilo — 90 с, OVHcloud/Pollinations — 2 мин, HF — 3 мин, Azure — 5 мин; после успеха пауза снимается. Поэтому запись в логе
+`[ai] ovhcloud failed: ... HTTP 429 — API rate limit exceeded (пауза 120 с)` означает лишь исчерпание бесплатного лимита OVHcloud
+на модель/IP: это не поломка, лимит восстанавливается примерно через минуту; следующие запросы быстро идут через Kilo.
+
+Важно:
+- Сначала пробуется первый доступный провайдер. Если он вернул ошибку (401, 402, 404, 429, таймаут), сервер пишет
+  `[ai] <провайдер> failed: ...` в консоль и переходит к следующему. Поэтому в ответе может быть `провайдер: kilo-gateway`,
+  даже если вы задали Azure: значит, Azure не сработал — смотрите лог сервера.
+- `/api/meta/ai-providers` (`server/routes/meta.js:9`) показывает **наличие настроек**, а не гарантию работоспособности ключа.
+  Реальный провайдер виден в поле `provider` ответа AI и бейджем в интерфейсе.
+- Ответы кэшируются в памяти на 10 минут по тексту промпта. После правки `.env` перезапустите сервер; для проверки
+  нового провайдера задайте новый вопрос/текст, иначе вернётся кэш.
+- Чтобы отключить провайдер — очистите его переменные в `server/.env` (или закомментируйте `#`) и перезапустите сервер.
+
+Быстрая проверка: `GET http://localhost:5050/api/meta/ai-providers` → `providers` (список активных) и `googleHealthcare: true/false`.
+
+#### 1) Hugging Face Inference Providers (`HF_TOKEN`, `HF_MODEL`)
+
+Где в коде: `callHuggingFace()` (`aiService.js:99`) → `POST https://router.huggingface.co/v1/chat/completions`
+с заголовком `Authorization: Bearer <HF_TOKEN>`, телом `{ model: HF_MODEL, messages: [system, user], max_tokens, temperature }`.
+`response_format` не отправляется (не все модели HF его поддерживают), JSON из ответа для рецепта/взаимодействий
+извлекает `parseJsonFromAi()` — в том числе из блока ```json ... ```.
+
+Как включить:
+1. Создайте аккаунт на huggingface.co → **Settings → Access Tokens → New token**, тип **Fine-grained**, включите право
+   **Make calls to Inference Providers** (или откройте готовую ссылку из документации HF).
+2. Скопируйте токен `hf_...` в `server/.env`:
+   ```env
+   HF_TOKEN=hf_...
+   HF_MODEL=openai/gpt-oss-120b
+   ```
+   `HF_MODEL` должен быть **chat/instruct**-моделью, обслуживаемой Inference Providers. По умолчанию в проекте
+   `openai/gpt-oss-120b`; можно выбрать другую на https://huggingface.co/models?inference_provider=all&other=conversational
+   или в Playground. Для gated-моделей (например, Llama) сначала примите лицензию на странице модели.
+   Можно добавить суффикс политики HF: `:fastest` или `:cheapest`.
+3. Перезапустите сервер. Проверка: `GET /api/meta/ai-providers` содержит `huggingface`; в ответе AI — `провайдер: huggingface`.
+4. Нюансы:
+   - бесплатные кредиты Inference Providers ограничены; при исчерпании придёт `402`/`429` → сервер сам перейдёт на OVHcloud/Kilo;
+   - `401` — неверный/просроченный токен или нет права «Make calls to Inference Providers» (read-токена недостаточно);
+   - `404`/ошибка модели — модель не обслуживается или не поддерживает chat completions: смените `HF_MODEL`;
+   - если instruct-модель вернула не JSON, для рецепта/взаимодействий сработает локальный резерв (`degraded: true`) —
+     выбирайте модель, которая следует инструкциям.
+
+#### 2) Azure OpenAI / Azure AI Foundry Models (`AZURE_OPENAI_*`)
+
+Где в коде: `callAzure()` (`aiService.js:80`) → `POST {AZURE_OPENAI_ENDPOINT}/openai/deployments/{AZURE_OPENAI_DEPLOYMENT}/chat/completions?api-version={AZURE_OPENAI_API_VERSION}`
+с заголовком `api-key: <AZURE_OPENAI_KEY>`, `messages` system+user, `max_tokens: 1400`, `temperature: 0.2`,
+а для рецепта/взаимодействий `response_format: {type:'json_object'}`. Это Azure OpenAI chat completions (Cognitive Services /
+Azure AI Foundry), а не отдельные Vision/Language-сервисы Azure.
+
+Как включить:
+1. В подписке Azure создайте ресурс **Azure OpenAI** (через Azure AI Foundry / Azure OpenAI → Create). Услуга платная (по токенам),
+   у новых аккаунтов бывают стартовые кредиты.
+2. В ресурсе **Keys and Endpoint**: скопируйте Endpoint (`https://<имя>.openai.azure.com/`) в `AZURE_OPENAI_ENDPOINT`
+   и KEY1 в `AZURE_OPENAI_KEY`. В endpoint указывайте **только базовый адрес**, без `/openai/deployments/...` — код дописывает путь сам.
+3. В Azure AI Foundry / Azure OpenAI Studio → **Deployments → Deploy model**: разверните чат-модель (например, `gpt-4o-mini`/`gpt-4.1-mini`
+   или доступную в регионе). Запомните **Deployment name** (например, `pharmacy-chat`) — оно идёт в `AZURE_OPENAI_DEPLOYMENT`.
+   Лучше выбирать обычную чат-модель: код передаёт `max_tokens`, `temperature`, `response_format`; некоторые reasoning-модели их не принимают.
+4. `server/.env`:
+   ```env
+   AZURE_OPENAI_ENDPOINT=https://my-pharmacy.openai.azure.com
+   AZURE_OPENAI_KEY=...
+   AZURE_OPENAI_DEPLOYMENT=pharmacy-chat
+   AZURE_OPENAI_API_VERSION=2024-10-21
+   ```
+   Версия API по умолчанию — `2024-10-21`; если Azure пишет, что версия не поддерживается, поставьте актуальную из документации/портала.
+5. Перезапустите сервер. Проверка: в `/api/meta/ai-providers` есть `azure-openai`; в ответе AI — `провайдер: azure-openai`.
+6. Ошибки в логе `[ai] azure-openai failed: ...`: `401/403` — ключ; `404` — endpoint/deployment/api-version;
+   `400` про `response_format`/`temperature`/`max_tokens` — неподходящая модель; `429` — квота токенов. После ошибки
+   сервер автоматически уходит на OVHcloud/Kilo, приложение продолжает работать.
+
+#### 3) Google Cloud Healthcare NLP (`GOOGLE_HEALTHCARE_*`, `GOOGLE_ACCESS_TOKEN`)
+
+Где в коде: `googleHealthcareAnalyze()` (`aiService.js:263`) вызывается **только в маршруте `POST /api/ai/prescription`**
+(`server/routes/ai.js`, кнопка «Сканировать рецепт»). Это дополнительный вызов поверх LLM: метод
+`projects.locations.services.nlp:analyzeEntities` (Healthcare Natural Language API) с телом `{ "documentContent": "<текст>" }`,
+заголовками `Authorization: Bearer <GOOGLE_ACCESS_TOKEN>` и `X-Goog-User-Project: <project>`.
+Ответ `entityMentions[].text.content` возвращается в поле `healthcareEntities`; в интерфейсе выводится строка
+«Google Healthcare API сущности: ...», а при ошибке — поле `healthcareError` и запись `[google healthcare] ...` в лог сервера.
+Основной анализ рецепта при этом всё равно делает LLM (Azure/HF/OVHcloud/Kilo).
+
+Как включить (подробные команды — в `RUN_GUIDE.md`, раздел 5.3):
+1. Google Cloud проект с биллингом; установить `gcloud` CLI; `gcloud auth login`; `gcloud config set project PROJECT_ID`.
+2. `gcloud services enable healthcare.googleapis.com`.
+3. Выдать роль **Healthcare NLP Service Viewer** `roles/healthcare.nlpServiceViewer` (нужен permission
+   `healthcare.nlpservice.analyzeEntities`) своему пользователю или сервисному аккаунту:
+   ```powershell
+   gcloud projects add-iam-policy-binding PROJECT_ID --member="user:you@example.com" --role="roles/healthcare.nlpServiceViewer"
+   ```
+4. Получить access token: `gcloud auth print-access-token` (живёт ~1 час; при истечении повторить и обновить `.env`).
+5. `server/.env`:
+   ```env
+   GOOGLE_HEALTHCARE_PROJECT=your-project-id
+   GOOGLE_HEALTHCARE_LOCATION=us
+   GOOGLE_ACCESS_TOKEN=ya29....
+   ```
+6. Перезапустить сервер. Проверка: `GET /api/meta/ai-providers` → `"googleHealthcare": true`; в ответе
+   `/api/ai/prescription` появится `healthcareEntities` (или `healthcareError`); в UI — строка с сущностями.
+
+Что обязательно знать:
+- **Только английский текст**: Healthcare Natural Language API извлекает сущности только из английского. Для демонстрации
+  введите в «Сканировать рецепт» английский пример: `Prescription: Amoxicillin 500 mg three times daily for 7 days.`
+  Русский рецепт LLM разберёт, но Google-сущности могут не появиться.
+- **Deprecated**: Google объявил об отключении Healthcare Natural Language API **27 мая 2026**; в новых проектах в декабре 2026
+  метод может вернуть 404/403. Адаптер перехватывает ошибку: LLM-анализ рецепта всё равно выполняется, в ответе будет `healthcareError`.
+  Для живого показа используйте Azure/HF/бесплатные провайдеры; Google-адаптер оставлен как реализация требования варианта 14.
+- FHIR-хранилище создавать не нужно: `analyzeEntities` — самостоятельный NLP-метод Cloud Healthcare API.
+- Токен не обновляется автоматически; после истечения — новый `gcloud auth print-access-token` в `.env` и перезапуск.
+
+#### Короткий ответ на вопрос «как этими API воспользоваться?»
+
+«Ключи/токены добавляются только в `server/.env`, затем сервер перезапускается. Hugging Face: fine-grained токен с правом
+Inference Providers + `HF_TOKEN` и `HF_MODEL`; запрос идёт на `router.huggingface.co/v1/chat/completions`.
+Azure: ресурс Azure OpenAI, ключ, endpoint и имя deployment в `AZURE_OPENAI_*`; запрос идёт на
+`/openai/deployments/<deployment>/chat/completions` с заголовком `api-key`. Google Healthcare: включить `healthcare.googleapis.com`,
+выдать роль `roles/healthcare.nlpServiceViewer`, получить `gcloud auth print-access-token` и задать
+`GOOGLE_HEALTHCARE_PROJECT/LOCATION` + `GOOGLE_ACCESS_TOKEN`; метод `analyzeEntities` вызовется дополнительно при анализе рецепта.
+Проверяю через `/api/meta/ai-providers` и поле `provider` в ответе; если провайдер недоступен, в логе будет ошибка,
+а сервер автоматически перейдёт к бесплатным OVHcloud/Kilo или локальному резерву».
+
+#### Какая модель обработала запрос
+
+Теперь в каждом ответе AI API есть два отдельных поля:
+- `provider` — имя сервиса: `ovhcloud`, `kilo-gateway`, `azure-openai`, `huggingface`, `pollinations`, `local-fallback`;
+- `model` — конкретная модель/деплоймент: у OVHcloud это, например, `Mistral-Small-3.2-24B-Instruct-2506` или `gemma-4-26b-a4b`;
+  у Kilo — `nvidia/nemotron-3-ultra-550b-a55b:free` и т.п.; у Azure — имя deployment (`pharmacy-chat`); у Hugging Face — `HF_MODEL`;
+  у Pollinations — `openai-fast`; у локального резерва — «локальные правила».
+
+В интерфейсе под ответом чата и в результатах «Сканировать рецепт» / «Проверить взаимодействие» показывается
+`Модель: ...` рядом с бейджем провайдера. В коде: `generateText()` возвращает `{ text, provider, model }`,
+маршруты `server/routes/ai.js` кладут `ai.model` в JSON, а компоненты `AiConsultant`, `PrescriptionReader`,
+`InteractionChecker` выводят его в `.ai-result__meta` / `.chat-message__meta`.
+
+### 4.4 Почему OVHcloud (и Kilo), если в задании другие API
+
+В варианте 14 в условии указаны Google Cloud Healthcare API и Microsoft Azure Cognitive Services (в общем списке —
+ещё OpenAI и др.). Вопрос «почему апишка другая?» стоит закрыть так:
+
+1. **Бесплатно и без ключей/аккаунтов.** Kilo Gateway даёт около 200 запросов/час анонимно и выбран провайдером по умолчанию;
+   OVHcloud AI Endpoints — анонимный free-доступ (OpenAI-совместимый endpoint, ограничение порядка 2 запросов/мин на модель с IP —
+   по документации провайдера) и используется вторым. Проект работает сразу после запуска, без карты, биллинга и регистрации —
+   идеально для лабораторной и показа. В коде перебор нескольких бесплатных моделей OVHcloud дополнительно увеличивает доступный
+   лимит, плюс есть кэш на 10 минут и пауза после ошибки, чтобы не ждать лимитированный провайдер каждый раз.
+2. **Тот же функционал.** Нужны chat completions по промпту (system + user) и JSON-ответы — OVHcloud это умеет так же, как
+   OpenAI/Azure. Доступны современные модели (GPT-OSS, Mistral Small, Qwen, Gemma, Nemotron/DeepSeek и др.) с нормальным
+   русским языком, чего достаточно для консультанта, разбора рецепта и проверки взаимодействий. Специализированная
+   медицинская NLP-модель не обязательна: роль «фармацевта» и формат JSON задаёт наш промпт.
+3. **Меньше барьеров, чем у API из условия.** Azure OpenAI требует платную подписку Azure, создание ресурса, deployment и ключ;
+   Google Cloud Healthcare — проект с биллингом, включение API, IAM-роли; плюс Healthcare Natural Language API понимает
+   только английский и объявлен deprecated с 27.05.2026. OpenAI — платный ключ. Бесплатные API из `texts` в основном не про ИИ
+   (погода, цитаты, книги) или тоже требуют ключей.
+4. **При этом API из задания не выброшены.** Для них написаны адаптеры, включаемые ключами в `server/.env`
+   (Azure OpenAI — `AZURE_OPENAI_*`, Google Healthcare NLP — `GOOGLE_HEALTHCARE_*`, плюс Hugging Face).
+   Все провайдеры сидят за одной функцией `generateText()`, поэтому замена — это смена конфигурации, а не переписывание кода.
+5. **Честные минусы бесплатных тарифов:** анонимные лимиты небольшие, доступ best-effort (могут быть 429/402/500),
+   модели и условия могут меняться, данные могут логироваться провайдером. Поэтому для продакшена нужен свой ключ/платный тариф,
+   а для лабораторной выбрана связка «бесплатный OVHcloud + резерв Kilo + локальный fallback» и опциональные платные адаптеры.
+
+**Готовый ответ преподавателю:** «В задании требование — подключить AI API. Чтобы проект запускался сразу без ключей и оплаты,
+я подключил современный бесплатный OpenAI-совместимый Kilo Gateway (по умолчанию, около 200 запросов/час) и OVHcloud AI Endpoints
+как бесплатный резерв; у обоих тот же функционал: промпт, chat completions, JSON. После ошибки/лимита провайдер ставится на паузу,
+а при необходимости порядок задаётся `AI_PROVIDER_ORDER`. Для API из варианта 14 (Azure, Google Healthcare) и Hugging Face
+сделаны отдельные адаптеры, они включаются ключами в `server/.env`; код общий, провайдер меняется конфигурацией».
+
 ---
 
 ## 5. CRUD: модель ↔ React-компонент ↔ роут ↔ запрос
@@ -557,6 +891,18 @@ Promise представляет результат операции, котор
 | React-форма | `client/src/components/MedicationForm.jsx` | поля, state, клиентская валидация, submit → `onSubmit(payload)` |
 | Страницы | `CatalogPage.jsx`, `MedicationDetailPage.jsx`, `MedicationCard.jsx` | список, модалка, кнопки «Добавить/Редактировать/Удалить/Подробнее» |
 | Остатки | `DrugInventory.jsx` → `medicationsApi.patch` | `PATCH /api/medications/:id { stock }` |
+
+**Как быстро понять, на что ссылается `onSubmit(payload)` в `MedicationForm`:**
+`onSubmit` — это не встроенное событие, а **обычный prop-колбэк**, который передал родитель.
+1. В `MedicationForm.jsx` в параметрах функции написано `MedicationForm({ initialMedication = null, suppliers = [], onSubmit, ... })` —
+   значит, `onSubmit` пришёл сверху как prop; внутри `handleSubmit` форма вызывает `await onSubmit(payload)`.
+2. Ищем в `client/src/pages` (Ctrl+Shift+F по `MedicationForm` или `onSubmit={`) места, где этот компонент используется:
+   - `CatalogPage.jsx`: `<MedicationForm ... onSubmit={handleSaveMedication} ... />` → значит, `onSubmit(payload)` здесь = `handleSaveMedication(payload)`
+     (создаёт/обновляет препарат через `medicationsApi.create/update`);
+   - `MedicationDetailPage.jsx`: `<MedicationForm ... onSubmit={handleSave} ... />` → там это `handleSave(payload)`.
+3. Не путать два `onSubmit`: `<form onSubmit={handleSubmit}>` внутри `MedicationForm` — это событие отправки HTML-формы,
+   оно вызывает внутренний `handleSubmit`; а `onSubmit(payload)` внутри `handleSubmit` — это уже вызов переданного родителем колбэка.
+   Тот же приём везде: `onEdit={handleEditMedication}` у `MedicationCard`, `onCancel={handleCloseModal}`, `onOrderCreated={refreshItem}` у `OrderForm`.
 
 Дополнительно CRUD-подобные операции есть у заказов (`Order`): создание цепочкой POST-запросов, чтение `GET /api/orders`,
 отмена `DELETE /api/orders/:id` с возвратом остатков; у рецептов — создание при проверке (`Prescription`).

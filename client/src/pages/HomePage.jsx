@@ -61,7 +61,7 @@ export function HomePage() {
     <div className="page home-page">
       <section className="hero">
         <div className="hero__content">
-          <span className="eyebrow">Аптека «Здоровье+» · вариант 14</span>
+          <span className="eyebrow">Аптека «Здоровье+»</span>
           <h1>Лекарства, рецепты и забота о здоровье — онлайн</h1>
           <p className="hero__lead">
             {user
@@ -98,29 +98,28 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="home-section">
+        <section className="home-section">
         <header className="section-head">
           <div>
-            <h2>Возможности сайта</h2>
-            <p className="muted">Страницы перенесены из Django-проекта ЛР3 и переписаны на React.</p>
+            <h2>Разделы сайта</h2>
           </div>
         </header>
         <div className="feature-grid">
           <Link to="/catalog" className="feature-card">
             <h3>Каталог лекарств</h3>
-            <p>Поиск, фильтрация по категориям, сортировка, карточка препарата и CRUD для авторизованных.</p>
+            <p>Поиск, фильтры, сортировка и карточка препарата.</p>
           </Link>
           <Link to="/ai" className="feature-card">
             <h3>ИИ-помощник</h3>
-            <p>Анализ рецепта, проверка взаимодействий препаратов и чат-консультант через AI API.</p>
+            <p>Анализ рецепта, проверка взаимодействий и чат.</p>
           </Link>
           <Link to="/inventory" className="feature-card">
             <h3>Запасы и заказы</h3>
-            <p>Классовый компонент DrugInventory, цепочка заказа рецептурных препаратов и отслеживание доставки.</p>
+            <p>Остатки, заказы и отслеживание доставки.</p>
           </Link>
           <Link to="/news" className="feature-card">
             <h3>Новости и о компании</h3>
-            <p>Статьи аптеки, история компании и реквизиты с датами в часовом поясе пользователя и UTC.</p>
+            <p>Новости аптеки и информация о компании.</p>
           </Link>
         </div>
       </section>
@@ -129,7 +128,6 @@ export function HomePage() {
         <header className="section-head">
           <div>
             <h2>Популярные препараты</h2>
-            <p className="muted">Демонстрационные данные из каталога аптеки «Здоровье+».</p>
           </div>
           <Link className="btn btn-secondary btn-sm" to="/catalog">
             Весь каталог
@@ -153,7 +151,6 @@ export function HomePage() {
         <header className="section-head">
           <div>
             <h2>Последние новости</h2>
-            <p className="muted">Даты публикации показаны в вашем часовом поясе и в UTC.</p>
           </div>
           <Link className="btn btn-secondary btn-sm" to="/news">
             Все новости

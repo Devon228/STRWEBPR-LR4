@@ -83,9 +83,7 @@ export function LoginPage() {
         <header>
           <span className="eyebrow">Аутентификация</span>
           <h1>Вход в аккаунт</h1>
-          <p className="muted">
-            Локальный вход по логину/паролю (JWT в httpOnly cookie) или через OAuth-провайдеры.
-          </p>
+          <p className="muted">По логину и паролю или через Google/GitHub.</p>
         </header>
 
         {user && (
@@ -145,14 +143,9 @@ export function LoginPage() {
             </Badge>
           </a>
         </div>
-        <p className="muted small">
-          Redirect URI для Google: <code>http://localhost:5050/api/auth/google/callback</code>.
-          Для GitHub: <code>http://localhost:5050/api/auth/github/callback</code>.
-        </p>
-
         <div className="demo-accounts">
           <h2>Демо-аккаунты</h2>
-          <p className="muted small">Нажмите, чтобы подставить логин и пароль (данные из сида MongoDB).</p>
+          <p className="muted small">Нажмите, чтобы подставить логин и пароль.</p>
           <div className="demo-accounts__list">
             {DEMO_ACCOUNTS.map((account) => (
               <button

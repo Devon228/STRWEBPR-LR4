@@ -61,7 +61,7 @@ export function AiConsultant() {
       return;
     }
     if (!user) {
-      setFormError('Войдите в аккаунт, чтобы общаться с ИИ-консультантом.');
+      setFormError('Войдите, чтобы задать вопрос.');
       return;
     }
     counterRef.current += 1;
@@ -78,6 +78,7 @@ export function AiConsultant() {
           role: 'assistant',
           text: data.answer,
           provider: data.provider,
+          model: data.model,
           degraded: data.degraded,
           cached: data.cached,
           prompt: data.prompt,
@@ -101,9 +102,7 @@ export function AiConsultant() {
       <header className="ai-card__header">
         <div>
           <h2 id="ai-consultant-title">ИИ-консультант</h2>
-          <p className="muted">
-            Компонент AiConsultant: состояние чата управляется через useReducer, вопрос вводится в textarea.
-          </p>
+          <p className="muted">Задайте вопрос о препаратах и их приёме.</p>
         </div>
         <Badge color="blue">AI API</Badge>
       </header>
@@ -123,6 +122,7 @@ export function AiConsultant() {
                         : `провайдер: ${message.provider}`}
                   </Badge>
                   {message.cached && <Badge color="blue">из кэша</Badge>}
+                  {message.model && <span className="chat-model">модель: {message.model}</span>}
                 </div>
               )}
               {message.prompt && (
@@ -158,7 +158,7 @@ export function AiConsultant() {
         {formError && <div className="form-alert form-alert--error">{formError}</div>}
         {!user && (
           <div className="form-alert form-alert--warning">
-            Для отправки вопроса требуется авторизация. <Link to="/login">Войти</Link>
+            Войдите, чтобы задать вопрос. <Link to="/login">Войти</Link>
           </div>
         )}
         <div className="form-actions form-actions--between">

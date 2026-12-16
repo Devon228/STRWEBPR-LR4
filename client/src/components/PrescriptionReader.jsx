@@ -53,10 +53,7 @@ export function PrescriptionReader() {
       <header className="ai-card__header">
         <div>
           <h2 id="prescription-reader-title">Распознавание рецепта</h2>
-          <p className="muted">
-            PrescriptionReader: введите текст рецепта или вставьте назначение врача — AI API выделит препараты,
-            дозировки и предупреждения.
-          </p>
+          <p className="muted">Введите текст рецепта — ИИ выделит препараты и дозировки.</p>
         </div>
         <Badge color="teal">AI API</Badge>
       </header>
@@ -76,7 +73,7 @@ export function PrescriptionReader() {
         {error && <div className="form-alert form-alert--error">{error}</div>}
         {!user && (
           <div className="form-alert form-alert--warning">
-            Для вызова AI API требуется авторизация. <Link to="/login">Войти</Link>
+            Доступно после входа. <Link to="/login">Войти</Link>
           </div>
         )}
         <div className="form-actions">
@@ -93,6 +90,7 @@ export function PrescriptionReader() {
               {result.degraded ? 'локальный резерв' : `провайдер: ${result.provider}`}
             </Badge>
             {result.cached && <Badge color="blue">из кэша</Badge>}
+            <span>Модель: {result.model || '—'}</span>
             <span>Уверенность: {Math.round((result.analysis.confidence || 0) * 100)}%</span>
           </div>
           <p className="ai-result__summary">{result.analysis.summary}</p>

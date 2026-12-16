@@ -6,6 +6,16 @@ const cache = new Map();
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const CACHE_MAX = 200;
 
+// Пауза после ошибки провайдера (401/402/429/таймаут), чтобы не ждать его снова каждый запрос.
+const PROVIDER_COOLDOWN_MS = {
+  'azure-openai': 5 * 60 * 1000,
+  huggingface: 3 * 60 * 1000,
+  'kilo-gateway': 90 * 1000,
+  ovhcloud: 2 * 60 * 1000,
+  pollinations: 2 * 60 * 1000,
+};
+const providerCooldownUntil = new Map();
+
 function cacheKey(system, prompt, json) {
   return crypto.createHash('sha256').update(`${system}\n--\n${prompt}\n--\n${json ? 'json' : 'text'}`).digest('hex');
 }
@@ -80,7 +90,7 @@ async function chatCompletions({ url, headers = {}, body, provider, timeoutMs = 
 async function callAzure({ system, prompt, json }) {
   const endpoint = config.ai.azureEndpoint.replace(/\/$/, '');
   const url = `${endpoint}/openai/deployments/${config.ai.azureDeployment}/chat/completions?api-version=${config.ai.azureApiVersion}`;
-  return chatCompletions({
+  const text = await chatCompletions({
     url,
     headers: { 'api-key': config.ai.azureKey },
     provider: 'azure-openai',
@@ -94,10 +104,13 @@ async function callAzure({ system, prompt, json }) {
       ...(json ? { response_format: { type: 'json_object' } } : {}),
     },
   });
+  return { text, model: config.ai.azureDeployment };
 }
 
-async function callHuggingFace({ system, prompt, json }) {
-  return chatCompletions({
+async function callHuggingFace({ system, prompt }) {
+  // response_format не передаём: не все модели/провайдеры HF его поддерживают.
+  // JSON из ответа всё равно извлекается парсером parseJsonFromAi (в т.ч. из ```json ... ```).
+  const text = await chatCompletions({
     url: 'https://router.huggingface.co/v1/chat/completions',
     headers: { Authorization: `Bearer ${config.ai.hfToken}` },
     provider: 'huggingface',
@@ -107,11 +120,11 @@ async function callHuggingFace({ system, prompt, json }) {
         { role: 'system', content: system },
         { role: 'user', content: prompt },
       ],
-      max_tokens: 1200,
+      max_tokens: 1400,
       temperature: 0.2,
-      ...(json ? { response_format: { type: 'json_object' } } : {}),
     },
   });
+  return { text, model: config.ai.hfModel };
 }
 
 async function callOvh({ system, prompt }) {
@@ -122,19 +135,15 @@ async function callOvh({ system, prompt }) {
     'gemma-4-26b-a4b',
     'nemotron3-nano-30b',
     'Qwen3.6-27B',
-    'gpt-oss-120b',
-    'gpt-oss-20b',
-    'Qwen3.5-9B',
-    'Meta-Llama-3_3-70B-Instruct',
   ];
   let lastError;
   for (const model of models) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      return await chatCompletions({
+      const text = await chatCompletions({
         url: 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1/chat/completions',
         provider: `ovhcloud:${model}`,
-        timeoutMs: 30000,
+        timeoutMs: 20000,
         body: {
           model,
           messages: [
@@ -145,6 +154,7 @@ async function callOvh({ system, prompt }) {
           temperature: 0.2,
         },
       });
+      return { text, model };
     } catch (error) {
       lastError = error;
     }
@@ -154,18 +164,18 @@ async function callOvh({ system, prompt }) {
 
 async function callKilo({ system, prompt, json }) {
   const models = [
+    'kilo-auto/free',
     'nvidia/nemotron-3-ultra-550b-a55b:free',
     'meta/muse-ember-1.1:free',
-    'kilo-auto/free',
   ];
   let lastError;
   for (const model of models) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      return await chatCompletions({
+      const text = await chatCompletions({
         url: 'https://ai-gateway.kilo.ai/api/v1/chat/completions',
         provider: `kilo-gateway:${model}`,
-        timeoutMs: 40000,
+        timeoutMs: 25000,
         body: {
           model,
           messages: [
@@ -177,6 +187,7 @@ async function callKilo({ system, prompt, json }) {
           ...(json ? { response_format: { type: 'json_object' } } : {}),
         },
       });
+      return { text, model };
     } catch (error) {
       lastError = error;
     }
@@ -196,7 +207,7 @@ async function callPollinations({ prompt }) {
       throw error;
     }
     if (!text.trim()) throw new Error('pollinations: пустой ответ');
-    return text.trim();
+    return { text: text.trim(), model: 'openai-fast' };
   }
   const url = `https://text.pollinations.ai/${encodeURIComponent(prompt)}`;
   const res = await fetchWithTimeout(url, { headers }, 20000);
@@ -207,15 +218,19 @@ async function callPollinations({ prompt }) {
     throw error;
   }
   if (!text.trim()) throw new Error('pollinations: пустой ответ');
-  return text.trim();
+  return { text: text.trim(), model: 'openai-fast' };
 }
 
 export function listAiProviders() {
-  const providers = [];
-  if (config.ai.azureEndpoint && config.ai.azureKey && config.ai.azureDeployment) providers.push('azure-openai');
-  if (config.ai.hfToken) providers.push('huggingface');
-  providers.push('ovhcloud', 'kilo-gateway', 'pollinations');
-  return providers;
+  const available = new Set(['kilo-gateway', 'ovhcloud', 'pollinations']);
+  if (config.ai.azureEndpoint && config.ai.azureKey && config.ai.azureDeployment) available.add('azure-openai');
+  if (config.ai.hfToken) available.add('huggingface');
+  const ordered = config.ai.providerOrder.filter((name) => available.has(name));
+  // Провайдеры, которых нет в явном порядке (например, добавили ключи позже), дописываем в конец.
+  available.forEach((name) => {
+    if (!ordered.includes(name)) ordered.push(name);
+  });
+  return ordered;
 }
 
 export function isGoogleHealthcareConfigured() {
@@ -229,29 +244,51 @@ export async function generateText({ system, prompt, json = false }) {
   const cached = getCached(key);
   if (cached) return { ...cached, cached: true };
 
-  const providers = [];
+  const available = new Map();
   if (config.ai.azureEndpoint && config.ai.azureKey && config.ai.azureDeployment) {
-    providers.push({ name: 'azure-openai', run: () => callAzure({ system, prompt, json }) });
+    available.set('azure-openai', { name: 'azure-openai', run: () => callAzure({ system, prompt, json }) });
   }
   if (config.ai.hfToken) {
-    providers.push({ name: 'huggingface', run: () => callHuggingFace({ system, prompt, json }) });
+    available.set('huggingface', { name: 'huggingface', run: () => callHuggingFace({ system, prompt }) });
   }
-  providers.push({ name: 'ovhcloud', run: () => callOvh({ system, prompt }) });
-  providers.push({ name: 'kilo-gateway', run: () => callKilo({ system, prompt, json }) });
-  providers.push({ name: 'pollinations', run: () => callPollinations({ system, prompt }) });
+  available.set('kilo-gateway', { name: 'kilo-gateway', run: () => callKilo({ system, prompt, json }) });
+  available.set('ovhcloud', { name: 'ovhcloud', run: () => callOvh({ system, prompt }) });
+  available.set('pollinations', { name: 'pollinations', run: () => callPollinations({ system, prompt }) });
+
+  const orderedNames = config.ai.providerOrder.filter((name) => available.has(name));
+  available.forEach((_provider, name) => {
+    if (!orderedNames.includes(name)) orderedNames.push(name);
+  });
+  const providers = orderedNames.map((name) => available.get(name));
 
   const errors = [];
+  let attemptedAny = false;
   for (const provider of providers) {
+    const cooldownUntil = providerCooldownUntil.get(provider.name) || 0;
+    if (Date.now() < cooldownUntil) {
+      const secondsLeft = Math.ceil((cooldownUntil - Date.now()) / 1000);
+      errors.push(`${provider.name}: пауза после ошибки (${secondsLeft} с)`);
+      continue;
+    }
+    attemptedAny = true;
     try {
       // eslint-disable-next-line no-await-in-loop
-      const text = await provider.run();
-      const result = { text, provider: provider.name, cached: false };
-      setCached(key, { text, provider: provider.name });
+      const output = await provider.run();
+      const text = typeof output === 'string' ? output : output.text;
+      const model = typeof output === 'string' ? provider.name : output.model || provider.name;
+      const result = { text, provider: provider.name, model, cached: false };
+      providerCooldownUntil.delete(provider.name);
+      setCached(key, { text, provider: provider.name, model });
       return result;
     } catch (error) {
+      const cooldownMs = PROVIDER_COOLDOWN_MS[provider.name] ?? 60 * 1000;
+      providerCooldownUntil.set(provider.name, Date.now() + cooldownMs);
       errors.push(`${provider.name}: ${error.message}`);
-      console.warn(`[ai] ${provider.name} failed: ${error.message}`);
+      console.warn(`[ai] ${provider.name} failed: ${error.message} (пауза ${Math.round(cooldownMs / 1000)} с)`);
     }
+  }
+  if (!attemptedAny) {
+    console.warn(`[ai] все провайдеры временно на паузе: ${errors.join('; ')}`);
   }
   const error = new Error('Все AI-провайдеры недоступны');
   error.details = errors;
@@ -270,9 +307,12 @@ export async function googleHealthcareAnalyze(text) {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${token}`,
+        'X-Goog-User-Project': project,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ text: { content: text, languageCode: 'ru' } }),
+      // Формат тела по документации Healthcare Natural Language API (analyzeEntities):
+      // текст передаётся в documentContent; API понимает только английский текст.
+      body: JSON.stringify({ documentContent: text }),
     },
     15000,
   );

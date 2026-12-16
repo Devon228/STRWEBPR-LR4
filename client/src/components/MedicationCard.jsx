@@ -40,8 +40,6 @@ export const MedicationCard = ({
         <Badge color={CATEGORY_COLORS[medication.category] || 'blue'}>{medication.category}</Badge>
       </header>
 
-      {!compact && <p className="medication-description">{medication.description}</p>}
-
       <div className="medication-meta">
         <span className="medication-price">{formatMoney(medication.price)}</span>
         <span className={lowStock ? 'stock stock--low' : 'stock stock--ok'}>
@@ -55,15 +53,12 @@ export const MedicationCard = ({
       </div>
 
       <div className="medication-dates">
-        <DualDate date={medication.createdAt} label="Добавлен" />
         <DualDate date={medication.updatedAt} label="Изменён" />
       </div>
 
-      {daysLeft !== null && (
-        <p className={expirySoon ? 'expiry expiry--warning' : 'expiry'}>
-          {daysLeft < 0
-            ? 'Срок годности истёк'
-            : `Срок годности: ${daysLeft} дн. (${new Date(medication.expiryDate).toLocaleDateString('ru-RU')})`}
+      {expirySoon && (
+        <p className="expiry expiry--warning">
+          {daysLeft < 0 ? 'Срок годности истёк' : `Срок годности: ${daysLeft} дн.`}
         </p>
       )}
 

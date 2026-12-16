@@ -91,9 +91,7 @@ export function RegisterPage() {
         <header>
           <span className="eyebrow">Регистрация</span>
           <h1>Создать аккаунт</h1>
-          <p className="muted">
-            После регистрации вам будут доступны CRUD каталога, заказы и AI API.
-          </p>
+          <p className="muted">После регистрации откроются каталог, заказы и ИИ-помощник.</p>
         </header>
 
         <form className="auth-form" onSubmit={handleSubmit} noValidate>

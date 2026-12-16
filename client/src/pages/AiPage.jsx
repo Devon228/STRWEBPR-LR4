@@ -39,27 +39,22 @@ export function AiPage() {
     <div className="page ai-page">
       <header className="page-head">
         <div>
-          <span className="eyebrow">Индивидуальное задание · вариант 14</span>
+          <span className="eyebrow">ИИ-сервисы</span>
           <h1>ИИ-помощник аптеки</h1>
-          <p className="muted">
-            PrescriptionReader (функциональный компонент с useState), InteractionChecker (стрелочная функция)
-            и AiConsultant (чат с useReducer). Запросы идут на Express, который формирует промпт и обращается
-            к бесплатным AI API (OVHcloud, Kilo Gateway, Pollinations; опционально Hugging Face, Azure, Google Healthcare).
-          </p>
+          <p className="muted">Анализ рецепта, проверка взаимодействий и консультант по лекарствам.</p>
         </div>
         <Badge color="teal">AI API</Badge>
       </header>
 
       {!user && (
         <div className="form-alert form-alert--warning">
-          ИИ-функции вызывают защищённые маршруты <code>/api/ai/*</code>. Гость получает HTTP 401 —
-          <Link to="/login"> войдите в аккаунт</Link>, чтобы протестировать AI API.
+          ИИ-функции доступны после входа. <Link to="/login">Войти</Link>
         </div>
       )}
 
       {providers && (
         <div className="provider-strip">
-          <span>Провайдеры по цепочке:</span>
+          <span>Провайдеры:</span>
           {providers.providers?.map((provider) => (
             <Badge key={provider} color="blue">{provider}</Badge>
           ))}

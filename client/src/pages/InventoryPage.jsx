@@ -12,12 +12,9 @@ export function InventoryPage() {
     <div className="page inventory-page">
       <header className="page-head">
         <div>
-          <span className="eyebrow">Вариант 14</span>
+          <span className="eyebrow">Аптека</span>
           <h1>Запасы и заказы</h1>
-          <p className="muted">
-            Классовый компонент DrugInventory управляет остатками, заказы создаются цепочкой Promise,
-            а статус доставки обновляется через XMLHttpRequest.
-          </p>
+          <p className="muted">Остатки лекарств, заказы и статус доставки.</p>
         </div>
       </header>
 
@@ -29,8 +26,7 @@ export function InventoryPage() {
         <section className="section-block">
           <h2>Мои заказы</h2>
           <div className="form-alert form-alert--warning">
-            История заказов и оформление рецептурных заказов доступны только авторизованным пользователям.{' '}
-            <Link to="/login">Войти</Link>
+            Войдите, чтобы видеть и оформлять заказы. <Link to="/login">Войти</Link>
           </div>
         </section>
       )}
